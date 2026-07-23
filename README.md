@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/npm/v/@softwarity/timezone-select?color=blue&label=npm" alt="npm version">
   </a>
   <a href="https://github.com/softwarity/timezone-select/blob/main/LICENSE">
-    <img src="https://img.shields.io/badge/license-MIT-blue" alt="license">
+    <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="license">
   </a>
 </p>
 
@@ -186,4 +186,4 @@ This ensures the timezone data is always up-to-date with the browser's IANA time
 
 ## License
 
-MIT
+Apache-2.0

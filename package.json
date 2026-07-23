@@ -2,7 +2,7 @@
   "name": "@softwarity/timezone-select",
   "version": "1.0.1",
   "author": "Softwarity",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "description": "Angular Material timezone select component with UTC offset navigation",
   "repository": {
     "type": "git",
