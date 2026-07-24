@@ -2,6 +2,10 @@
 
 ## NEXT RELEASE
 
+---
+
+## 2.0.0
+
 **BREAKING — signal-first value: release with bump=major (2.0.0)**
 
 - `value` is now a `model<string | null>()` signal: bind with `[(value)]`, or `[value]` + `(valueChange)`.
