@@ -16,7 +16,7 @@
 <mat-form-field appearance="outline">
   <mat-label>Timezone</mat-label>
   <timezone-select
-    [formControl]="timezoneControl"
+    [(value)]="timezone"
     [disabled]="${disabled}"
     [showDetectButton]="${showDetectButton}" />
   <mat-hint>Select your timezone</mat-hint>
@@ -30,13 +30,13 @@
     <div class="preview-area">
       <mat-form-field appearance="outline" class="timezone-field">
         <mat-label>Timezone</mat-label>
-        <timezone-select [formControl]="timezoneControl" [showDetectButton]="showDetectButton()" />
+        <timezone-select [(value)]="timezone" [disabled]="isDisabled()" [showDetectButton]="showDetectButton()" />
         <mat-hint>Select your timezone</mat-hint>
       </mat-form-field>
 
       <div class="result-display">
         <span class="label">Selected:</span>
-        <code>{{ selectedTimezone() ?? 'null' }}</code>
+        <code>{{ timezone() ?? 'null' }}</code>
       </div>
     </div>
 

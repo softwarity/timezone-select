@@ -31,7 +31,7 @@ An Angular Material timezone selector component with UTC offset navigation. Brow
 - **Browser Timezone Detection** - Optional button to auto-detect and set browser timezone
 - **IANA Timezone Names** - Uses native `Intl.supportedValuesOf('timeZone')` for timezone data
 - **MatFormField Compatible** - Implements `MatFormFieldControl` for seamless integration
-- **Reactive Forms Support** - Implements `ControlValueAccessor` for use with Angular forms
+- **Signal-first** - `value` is a `model()` signal: `[(value)]` two-way binding, and Signal Forms' `[formField]` drives it natively (`FormValueControl` contract)
 - **Material 3 Ready** - Uses M3 design tokens for theming
 - **Standalone Component** - Easy to import in any Angular 21+ application
 - **No Dependencies** - Uses native JavaScript `Intl` API for timezone data
@@ -49,6 +49,7 @@ npm install @softwarity/timezone-select
 | @angular/common | >= 21.0.0 |
 | @angular/core | >= 21.0.0 |
 | @angular/cdk | >= 21.0.0 |
+| @angular/forms | >= 21.0.0 |
 | @angular/material | >= 21.0.0 |
 
 ## Usage
@@ -56,25 +57,27 @@ npm install @softwarity/timezone-select
 Import the component in your Angular component:
 
 ```typescript
+import { signal } from '@angular/core';
 import { TimezoneSelectComponent } from '@softwarity/timezone-select';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { ReactiveFormsModule, FormControl } from '@angular/forms';
 
 @Component({
   selector: 'app-my-component',
-  imports: [TimezoneSelectComponent, MatFormFieldModule, ReactiveFormsModule],
+  imports: [TimezoneSelectComponent, MatFormFieldModule],
   template: `
     <mat-form-field appearance="outline">
       <mat-label>Timezone</mat-label>
-      <timezone-select [formControl]="timezoneControl" />
+      <timezone-select [(value)]="timezone" />
       <mat-hint>Select your preferred timezone</mat-hint>
     </mat-form-field>
   `
 })
 export class MyComponent {
-  timezoneControl = new FormControl('Europe/Paris');
+  timezone = signal<string | null>('Europe/Paris');
 }
 ```
+
+> **Migrating from 1.x**: the `ControlValueAccessor` was removed (Angular forbids implementing it alongside the Signal Forms `FormValueControl` contract), so `[formControl]`/`ngModel` no longer bind. Use `[(value)]` (or `[value]` + `(valueChange)`), or Signal Forms' `[formField]`.
 
 ## API
 
@@ -86,6 +89,7 @@ export class MyComponent {
 
 | Input | Type | Default | Description |
 |-------|------|---------|-------------|
+| `value` | `model<string \| null>` | `null` | The selected timezone — two-way bindable with `[(value)]`, driven by `[formField]` in Signal Forms |
 | `placeholder` | `string` | `''` | Placeholder text |
 | `required` | `boolean` | `false` | Whether the field is required |
 | `disabled` | `boolean` | `false` | Whether the field is disabled |
@@ -95,7 +99,8 @@ export class MyComponent {
 
 | Output | Type | Description |
 |--------|------|-------------|
-| `valueChange` | `EventEmitter<string \| null>` | Emits when the selected timezone changes |
+| `valueChange` | `string \| null` | Emits when the selected timezone changes (implicit output of the `value` model) |
+| `touch` | `void` | Emits when focus leaves the control — enables Signal Forms' `debounce('blur')` |
 
 ### Value
 
@@ -122,19 +127,20 @@ html {
 ### Basic Usage
 
 ```typescript
+import { signal } from '@angular/core';
 import { TimezoneSelectComponent } from '@softwarity/timezone-select';
 
 @Component({
-  imports: [TimezoneSelectComponent, MatFormFieldModule, ReactiveFormsModule],
+  imports: [TimezoneSelectComponent, MatFormFieldModule],
   template: `
     <mat-form-field>
       <mat-label>Timezone</mat-label>
-      <timezone-select [formControl]="control" />
+      <timezone-select [(value)]="timezone" />
     </mat-form-field>
   `
 })
 export class MyComponent {
-  control = new FormControl('UTC');
+  timezone = signal<string | null>('UTC');
 }
 ```
 
@@ -146,17 +152,39 @@ export class MyComponent {
     <mat-form-field>
       <mat-label>Timezone</mat-label>
       <timezone-select
-        [formControl]="control"
+        [value]="timezone()"
         (valueChange)="onTimezoneChange($event)" />
     </mat-form-field>
   `
 })
 export class MyComponent {
-  control = new FormControl('America/New_York');
+  timezone = signal<string | null>('America/New_York');
 
   onTimezoneChange(timezone: string | null): void {
+    this.timezone.set(timezone);
     console.log('Selected timezone:', timezone);
   }
+}
+```
+
+### Signal Forms
+
+```typescript
+import { signal } from '@angular/core';
+import { form, FormField } from '@angular/forms/signals';
+
+@Component({
+  imports: [TimezoneSelectComponent, MatFormFieldModule, FormField],
+  template: `
+    <mat-form-field>
+      <mat-label>Timezone</mat-label>
+      <timezone-select [formField]="settingsForm.timezone" />
+    </mat-form-field>
+  `
+})
+export class MyComponent {
+  settingsModel = signal({ timezone: 'Europe/London' });
+  settingsForm = form(this.settingsModel);
 }
 ```
 
@@ -167,13 +195,11 @@ export class MyComponent {
   template: `
     <mat-form-field>
       <mat-label>Timezone</mat-label>
-      <timezone-select [formControl]="control" />
+      <timezone-select [value]="'Europe/London'" [disabled]="true" />
     </mat-form-field>
   `
 })
-export class MyComponent {
-  control = new FormControl({ value: 'Europe/London', disabled: true });
-}
+export class MyComponent {}
 ```
 
 ## Timezone Data

@@ -1,6 +1,5 @@
+import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ReactiveFormsModule } from '@angular/forms';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { TimezoneSelectComponent } from './timezone-select.component';
 
 describe('TimezoneSelectComponent', () => {
@@ -9,17 +8,20 @@ describe('TimezoneSelectComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        TimezoneSelectComponent,
-        ReactiveFormsModule,
-        NoopAnimationsModule
-      ]
+      imports: [TimezoneSelectComponent],
+      providers: [provideZonelessChangeDetection()]
     }).compileComponents();
 
     fixture = TestBed.createComponent(TimezoneSelectComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
+
+  // Write the value model and flush the model -> view effect.
+  function setValue(value: string | null): void {
+    component.value.set(value);
+    fixture.detectChanges();
+  }
 
   it('should create', () => {
     expect(component).toBeTruthy();
@@ -97,17 +99,36 @@ describe('TimezoneSelectComponent', () => {
     expect(timezones).toContain('UTC');
   });
 
-  it('should write value and update offset', () => {
-    component.writeValue('America/New_York');
-    expect(component.value).toBe('America/New_York');
-  });
+  describe('value model', () => {
+    it('should apply a written value to the select and navigate to its offset', () => {
+      setValue('America/New_York');
+      expect(component.value()).toBe('America/New_York');
+      expect(component.selectControl.value).toBe('America/New_York');
+      expect(component.filteredTimezones()).toContain('America/New_York');
+    });
 
-  it('should emit valueChange on timezone change', () => {
-    const spy = jasmine.createSpy('valueChange');
-    component.valueChange.subscribe(spy);
+    it('should emit valueChange when the user picks a timezone', () => {
+      const spy = vi.fn();
+      component.value.subscribe(spy);
 
-    component.selectControl.setValue('Europe/Paris');
-    expect(spy).toHaveBeenCalledWith('Europe/Paris');
+      component.selectControl.setValue('Europe/Paris');
+      expect(spy).toHaveBeenCalledWith('Europe/Paris');
+    });
+
+    it('should clear selection when navigating to offset that does not contain current value', () => {
+      setValue('America/New_York');
+
+      // Navigate away from its offset
+      component.nextOffset();
+      component.nextOffset();
+      component.nextOffset();
+
+      // Value should be cleared if not in new offset
+      const currentTimezones = component.filteredTimezones();
+      if (!currentTimezones.includes('America/New_York')) {
+        expect(component.value()).toBeNull();
+      }
+    });
   });
 
   it('should disable navigation when disabled', () => {
@@ -121,21 +142,14 @@ describe('TimezoneSelectComponent', () => {
     expect(component.currentOffset()).toBe(initialOffset);
   });
 
-  it('should clear selection when navigating to offset that does not contain current value', () => {
-    // Set a timezone
-    component.writeValue('America/New_York');
-    expect(component.value).toBe('America/New_York');
-
-    // Navigate away from its offset
-    component.nextOffset();
-    component.nextOffset();
-    component.nextOffset();
-
-    // Value should be cleared if not in new offset
-    const currentTimezones = component.filteredTimezones();
-    if (!currentTimezones.includes('America/New_York')) {
-      expect(component.value).toBeNull();
-    }
+  it('should disable and re-enable the inner select through the disabled input', () => {
+    expect(component.disabled).toBe(false);
+    component.disabled = true;
+    expect(component.disabled).toBe(true);
+    expect(component.selectControl.disabled).toBe(true);
+    component.disabled = false;
+    expect(component.disabled).toBe(false);
+    expect(component.selectControl.enabled).toBe(true);
   });
 
   describe('Browser Timezone Detection', () => {
@@ -146,45 +160,25 @@ describe('TimezoneSelectComponent', () => {
 
     it('should detect browser timezone when detectBrowserTimezone is called', () => {
       component.detectBrowserTimezone();
-      expect(component.value).toBe(component.browserTimezone);
+      fixture.detectChanges();
+      expect(component.value()).toBe(component.browserTimezone);
+      expect(component.selectControl.value).toBe(component.browserTimezone);
     });
 
     it('should not detect browser timezone when disabled', () => {
       component.disabled = true;
-      const initialValue = component.value;
+      const initialValue = component.value();
       component.detectBrowserTimezone();
-      expect(component.value).toBe(initialValue);
+      fixture.detectChanges();
+      expect(component.value()).toBe(initialValue);
     });
 
     it('should report isBrowserTimezone correctly', () => {
-      expect(component.isBrowserTimezone()).toBeFalse();
+      expect(component.isBrowserTimezone()).toBe(false);
 
       component.detectBrowserTimezone();
-      expect(component.isBrowserTimezone()).toBeTrue();
-    });
-  });
-
-  describe('ControlValueAccessor', () => {
-    it('should register onChange callback', () => {
-      const fn = jasmine.createSpy('onChange');
-      component.registerOnChange(fn);
-      component.selectControl.setValue('UTC');
-      expect(fn).toHaveBeenCalledWith('UTC');
-    });
-
-    it('should register onTouched callback', () => {
-      const fn = jasmine.createSpy('onTouched');
-      component.registerOnTouched(fn);
-      component.onContainerClick();
-      expect(fn).toHaveBeenCalled();
-    });
-
-    it('should set disabled state', () => {
-      expect(component.disabled).toBeFalse();
-      component.setDisabledState(true);
-      expect(component.disabled).toBeTrue();
-      component.setDisabledState(false);
-      expect(component.disabled).toBeFalse();
+      fixture.detectChanges();
+      expect(component.isBrowserTimezone()).toBe(true);
     });
   });
 
@@ -194,21 +188,30 @@ describe('TimezoneSelectComponent', () => {
     });
 
     it('should report empty correctly', () => {
-      expect(component.empty).toBeTrue();
-      component.writeValue('UTC');
-      expect(component.empty).toBeFalse();
+      expect(component.empty).toBe(true);
+      setValue('UTC');
+      expect(component.empty).toBe(false);
     });
 
     it('should float label when focused or has value', () => {
-      expect(component.shouldLabelFloat).toBeFalse();
+      expect(component.shouldLabelFloat).toBe(false);
 
-      component.writeValue('UTC');
-      expect(component.shouldLabelFloat).toBeTrue();
+      setValue('UTC');
+      expect(component.shouldLabelFloat).toBe(true);
     });
 
     it('should set describedByIds', () => {
       component.setDescribedByIds(['id1', 'id2']);
       expect(component.describedBy).toBe('id1 id2');
+    });
+  });
+
+  describe('touch output', () => {
+    it('should emit touch on container click', () => {
+      const spy = vi.fn();
+      component.touch.subscribe(spy);
+      component.onContainerClick();
+      expect(spy).toHaveBeenCalled();
     });
   });
 });

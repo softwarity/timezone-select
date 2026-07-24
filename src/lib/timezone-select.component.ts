@@ -4,22 +4,18 @@ import {
   DestroyRef,
   ElementRef,
   Input,
+  model,
   output,
   OnDestroy,
-  Optional,
-  Self,
+  effect,
   inject,
   signal,
   computed,
   booleanAttribute
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  ControlValueAccessor,
-  NgControl,
-  FormControl,
-  ReactiveFormsModule
-} from '@angular/forms';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import type { FormValueControl } from '@angular/forms/signals';
 import { MatFormFieldControl } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { Subject } from 'rxjs';
@@ -66,6 +62,12 @@ function offsetToMinutes(offset: string): number {
 
 const TIMEZONE_MAP = buildTimezoneMap();
 const SORTED_OFFSETS = Object.keys(TIMEZONE_MAP).sort((a, b) => offsetToMinutes(a) - offsetToMinutes(b));
+
+// Compile-time check of the Signal Forms contract. `disabled` and `required`
+// are excluded: MatFormFieldControl forces them to be plain accessors, while
+// FormUiControl types them as optional input signals. The `Field` directive
+// detects the `value` model structurally, so `[formField]` binds regardless.
+type TimezoneValueControl = Omit<FormValueControl<string | null>, 'disabled' | 'required'>;
 
 let nextId = 0;
 
@@ -234,12 +236,21 @@ let nextId = 0;
     '[attr.aria-describedby]': 'describedBy'
   }
 })
-export class TimezoneSelectComponent
-  implements ControlValueAccessor, MatFormFieldControl<string>, OnDestroy
-{
+export class TimezoneSelectComponent implements TimezoneValueControl, OnDestroy {
   private readonly focusMonitor = inject(FocusMonitor);
   private readonly elementRef = inject(ElementRef<HTMLElement>);
   private readonly destroyRef = inject(DestroyRef);
+
+  // FormValueControl: the selected IANA timezone. One signal drives every
+  // binding style — `[(value)]`, `[value]` + `(valueChange)`, and Signal Forms'
+  // `[formField]` (which detects the `value` model). The legacy
+  // ControlValueAccessor was removed: Angular forbids implementing both, and
+  // `[formControl]`/`ngModel` never learn about signal controls.
+  readonly value = model<string | null>(null);
+
+  // Emitted when focus leaves the control — lets Signal Forms'
+  // `debounce('blur')` treat this control like a native input.
+  readonly touch = output<void>();
 
   // MatFormFieldControl properties
   stateChanges = new Subject<void>();
@@ -247,6 +258,9 @@ export class TimezoneSelectComponent
   controlType = 'timezone-select';
   id = `timezone-select-${nextId++}`;
   describedBy = '';
+  // mat-form-field reads this to pick its error-state strategy; there is no
+  // NgControl without a ControlValueAccessor.
+  readonly ngControl = null;
 
   // Inputs - using @Input for MatFormFieldControl compatibility
   @Input() placeholder = '';
@@ -262,25 +276,19 @@ export class TimezoneSelectComponent
     this.stateChanges.next();
   }
 
-  // Output for value changes
-  readonly valueChange = output<string | null>();
-
   selectControl = new FormControl<string | null>(null);
   private currentOffsetIndex = signal(SORTED_OFFSETS.indexOf('+00:00'));
-  private currentValue = signal<string | null>(null);
 
   // Browser timezone detection
   readonly browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   currentOffset = computed(() => SORTED_OFFSETS[this.currentOffsetIndex()] ?? '+00:00');
   filteredTimezones = computed(() => TIMEZONE_MAP[this.currentOffset()] || []);
-  isBrowserTimezone = computed(() => this.currentValue() === this.browserTimezone);
-
-  private onChange: (value: string | null) => void = () => {};
-  private onTouched: () => void = () => {};
+  isBrowserTimezone = computed(() => this.value() === this.browserTimezone);
 
   _disabled = false;
 
+  @Input()
   get disabled(): boolean {
     return this._disabled;
   }
@@ -292,10 +300,6 @@ export class TimezoneSelectComponent
       this.selectControl.enable({ emitEvent: false });
     }
     this.stateChanges.next();
-  }
-
-  get value(): string | null {
-    return this.selectControl.value;
   }
 
   get empty(): boolean {
@@ -310,58 +314,45 @@ export class TimezoneSelectComponent
     return this.selectControl.invalid && this.selectControl.touched;
   }
 
-  constructor(@Optional() @Self() public ngControl: NgControl) {
-    if (this.ngControl != null) {
-      this.ngControl.valueAccessor = this;
-    }
-
+  constructor() {
     this.focusMonitor.monitor(this.elementRef, true).subscribe(origin => {
+      if (this.focused && !origin) {
+        this.touch.emit();
+      }
       this.focused = !!origin;
       this.stateChanges.next();
     });
 
+    // View -> model: the inner mat-select is the only user entry point.
     this.selectControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(value => {
-        this.currentValue.set(value);
-        this.onChange(value);
-        this.onTouched();
-        this.valueChange.emit(value);
+        if (value !== this.value()) {
+          this.value.set(value);
+        }
         this.stateChanges.next();
       });
+
+    // Model -> view: navigate to the value's offset and sync the inner select.
+    // setValue never re-emits, so the subscription above cannot loop back.
+    effect(() => {
+      const value = this.value();
+      if (value) {
+        const idx = SORTED_OFFSETS.indexOf(getOffsetString(value));
+        if (idx !== -1) {
+          this.currentOffsetIndex.set(idx);
+        }
+      }
+      if (this.selectControl.value !== value) {
+        this.selectControl.setValue(value, { emitEvent: false });
+      }
+      this.stateChanges.next();
+    });
   }
 
   ngOnDestroy(): void {
     this.stateChanges.complete();
     this.focusMonitor.stopMonitoring(this.elementRef);
-  }
-
-  // ControlValueAccessor implementation
-  writeValue(value: string | null): void {
-    if (value) {
-      const offset = getOffsetString(value);
-      const idx = SORTED_OFFSETS.indexOf(offset);
-      if (idx !== -1) {
-        this.currentOffsetIndex.set(idx);
-      }
-      this.selectControl.setValue(value, { emitEvent: false });
-    } else {
-      this.selectControl.setValue(null, { emitEvent: false });
-    }
-    this.currentValue.set(value);
-    this.stateChanges.next();
-  }
-
-  registerOnChange(fn: (value: string | null) => void): void {
-    this.onChange = fn;
-  }
-
-  registerOnTouched(fn: () => void): void {
-    this.onTouched = fn;
-  }
-
-  setDisabledState(isDisabled: boolean): void {
-    this.disabled = isDisabled;
   }
 
   // MatFormFieldControl implementation
@@ -370,7 +361,7 @@ export class TimezoneSelectComponent
   }
 
   onContainerClick(): void {
-    this.onTouched();
+    this.touch.emit();
   }
 
   // Component methods
@@ -394,30 +385,18 @@ export class TimezoneSelectComponent
 
   detectBrowserTimezone(): void {
     if (this._disabled) return;
-    const browserTz = this.browserTimezone;
-    if (browserTz) {
-      // Find the offset for the browser timezone and navigate to it
-      const offset = getOffsetString(browserTz);
-      const idx = SORTED_OFFSETS.indexOf(offset);
-      if (idx !== -1) {
-        this.currentOffsetIndex.set(idx);
-      }
-      // Set the value
-      this.selectControl.setValue(browserTz);
+    if (this.browserTimezone) {
+      // The model effect navigates to its offset and updates the select.
+      this.value.set(this.browserTimezone);
     }
   }
 
   private clearSelectionIfNotInOffset(): void {
     const current = this.selectControl.value;
-    if (current) {
-      const stillValid = this.filteredTimezones().includes(current);
-      if (!stillValid) {
-        this.selectControl.setValue(null, { emitEvent: false });
-        this.currentValue.set(null);
-        this.onChange(null);
-        this.valueChange.emit(null);
-        this.stateChanges.next();
-      }
+    if (current && !this.filteredTimezones().includes(current)) {
+      this.selectControl.setValue(null, { emitEvent: false });
+      this.value.set(null);
+      this.stateChanges.next();
     }
   }
 }

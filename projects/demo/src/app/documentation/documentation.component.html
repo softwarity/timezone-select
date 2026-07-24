@@ -14,28 +14,39 @@
     <h3>Usage</h3>
     <interactive-code language="typescript">
       <textarea>
+import { signal } from '@angular/core';
 import { TimezoneSelectComponent } from '@softwarity/timezone-select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 
 @Component({
-  imports: [TimezoneSelectComponent, MatFormFieldModule, ReactiveFormsModule],
+  imports: [TimezoneSelectComponent, MatFormFieldModule],
   template: `
     <mat-form-field>
       <mat-label>Timezone</mat-label>
-      <timezone-select [formControl]="control" />
+      <timezone-select [(value)]="timezone" />
     </mat-form-field>
   `
 })
 export class MyComponent {
-  control = new FormControl('Europe/Paris');
+  timezone = signal<string | null>('Europe/Paris');
 }</textarea>
+    </interactive-code>
+
+    <h4>Signal Forms</h4>
+    <p>The component implements the <code>FormValueControl</code> contract (its <code>value</code> is a <code>model()</code> signal), so the <code>[formField]</code> directive binds it like a native input:</p>
+    <interactive-code language="html">
+      <textarea>
+<mat-form-field>
+  <mat-label>Timezone</mat-label>
+  <timezone-select [formField]="settingsForm.timezone" />
+</mat-form-field></textarea>
     </interactive-code>
   </article>
 
   <!-- API -->
   <article class="doc-section">
     <h3>API</h3>
-    <p>The component implements <code>ControlValueAccessor</code> and <code>MatFormFieldControl</code>, making it fully compatible with Angular forms and Material form fields.</p>
+    <p>The component implements <code>FormValueControl</code> (Signal Forms) and <code>MatFormFieldControl</code>, making it fully compatible with signal-based Angular forms and Material form fields. Since 2.0.0 the legacy <code>ControlValueAccessor</code> is gone — bind with <code>[(value)]</code> or <code>[formField]</code> instead of <code>[formControl]</code>/<code>ngModel</code>.</p>
     <div class="api-table-wrapper">
       <table class="api-table">
         <thead>
@@ -47,6 +58,12 @@ export class MyComponent {
           </tr>
         </thead>
         <tbody>
+          <tr>
+            <td><code>value</code></td>
+            <td><code>model&lt;string | null&gt;</code></td>
+            <td><code>null</code></td>
+            <td>The selected IANA timezone — two-way bindable with <code>[(value)]</code>, driven by <code>[formField]</code> in Signal Forms</td>
+          </tr>
           <tr>
             <td><code>placeholder</code></td>
             <td><code>string</code></td>
@@ -89,7 +106,12 @@ export class MyComponent {
           <tr>
             <td><code>valueChange</code></td>
             <td><code>string | null</code></td>
-            <td>Emitted when the selected timezone changes</td>
+            <td>Emitted when the selected timezone changes (implicit output of the <code>value</code> model)</td>
+          </tr>
+          <tr>
+            <td><code>touch</code></td>
+            <td><code>void</code></td>
+            <td>Emitted when focus leaves the control — enables Signal Forms' <code>debounce('blur')</code></td>
           </tr>
         </tbody>
       </table>
@@ -105,7 +127,7 @@ export class MyComponent {
       <li><strong>Browser Timezone Indicator</strong> - Visual marker on the user's browser timezone in dropdown</li>
       <li><strong>Native Timezone Data</strong> - Uses <code>Intl.supportedValuesOf('timeZone')</code> for accurate timezone list</li>
       <li><strong>Material Integration</strong> - Works seamlessly inside <code>mat-form-field</code></li>
-      <li><strong>Reactive Forms</strong> - Full support for <code>FormControl</code> and <code>ControlValueAccessor</code></li>
+      <li><strong>Signal-first</strong> - <code>value</code> is a <code>model()</code> signal: <code>[(value)]</code> two-way binding and Signal Forms' <code>[formField]</code> both just work</li>
       <li><strong>Dark Mode</strong> - Automatically adapts to light/dark color scheme</li>
     </ul>
   </article>
