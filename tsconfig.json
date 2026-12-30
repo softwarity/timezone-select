@@ -2,7 +2,6 @@
 {
   "compileOnSave": false,
   "compilerOptions": {
-    "baseUrl": "./",
     "outDir": "./dist/out-tsc",
     "forceConsistentCasingInFileNames": true,
     "esModuleInterop": true,
@@ -19,7 +18,7 @@
     "target": "ES2022",
     "paths": {
       "@softwarity/timezone-select": [
-        "dist"
+        "./dist"
       ]
     },
     "module": "ES2022",
